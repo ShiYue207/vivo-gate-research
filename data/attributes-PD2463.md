@@ -12,7 +12,7 @@ Android 17 (SDK 37), SELinux Enforcing, 4 KiB pages
 |---|---|---|---|---|
 | `insko_dfd_on` | `1` | `-rw-------` | root:root | 2026-12-13 19:52 |
 | `kptr_dfd_on` | `1` | `-rw-------` | root:root | 2026-12-13 19:52 |
-| `dbgfs_dfd_on` | `1` | `-rw-------` | root:root | 2026-12-13 19:52 |
+| `dbgfs_dfd_on` | `1` | `-rw-------` | root:root | 1970-01-01 |
 | `khs_num` | `442` | `-rw-------` | root:root | 2026-12-13 19:52 |
 | `def_on` | `0` | `-rw-------` | root:root | 1970-01-01 |
 | `compile_mode` | `0` | `-rw-------` | root:root | 1970-01-01 |
@@ -30,11 +30,12 @@ Android 17 (SDK 37), SELinux Enforcing, 4 KiB pages
 
 ```
 /proc/modules (selected):
-hooks_defend       40960  0  [permanent], Live 0x0
-vivo_bsp_security  20480  0  [permanent], Live 0x0
-vivo_bsp_engine  1298432 33  ...
-vr                 36864  0  [permanent], Live 0x0
-bsplog             20480  0  -  Live 0x0
+bsplog             20480  0  -           Live 0x0
+vr                 40960  0  [permanent] Live 0x0
+vivo_bsp_engine  1298432 33  deps…       Live 0x0
+vklp               45056  1  vr,[permanent] Live 0x0
+hooks_defend       40960  0  [permanent] Live 0x0
+vivo_bsp_security  20480  0  [permanent] Live 0x0
 ```
 
 `vivo_bsp_security` sysfs metadata:
@@ -66,6 +67,35 @@ Domain switch:
 ```sh
 echo u:r:shell:s0 > /proc/self/attr/current
 ```
+
+## What the mtimes mean
+
+Three attributes carry a runtime mtime; the other ten remain at the module's init timestamp.
+
+```
+insko_dfd_on   2026-12-13 19:52   (CST)
+khs_num        2026-12-13 19:52
+kptr_dfd_on    2026-12-13 19:52
+```
+
+Cross-check against boot time:
+
+```
+/proc/uptime  = 61487 s
+now (UTC)     = 2026-12-14 04:57
+derived boot  = 2026-12-13 19:52  (CST)
+```
+
+**The three mtimes equal the boot time to within seconds.** They are written during `hooks_defend` init, not by any later event.
+
+This does *not* establish where the values come from. Two possibilities remain:
+
+1. the init code computes the value from some condition
+2. the init code writes back a value read from storage
+
+The observation that `insko_dfd_on` read `0` on four separate occasions on 2026-12-13 means the init does not unconditionally write `1`. **How it decides is not known.**
+
+An earlier draft of this document interpreted the identical mtimes as "a batch rewrite after a fault event". That interpretation was wrong — the timestamps track boot, not events.
 
 ## Observable state transitions
 
