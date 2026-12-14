@@ -133,7 +133,7 @@ bsplog             20480  0  -  Live 0x0
 
 **`/sys/kernel/bsp_security/` 的属性组由 `hooks_defend` 注册，不是 `vivo_bsp_security`。**
 
-依据：公开实现（`kpgc10kai/Shark-Moto`）从 `hooks_defend.data + 0x538` 读出一个指针，指向字符串 `"insko_dfd_on"`，用作"找对模块"的自校验。属性结构体就在 `hooks_defend` 的 `.data` 里，组名沿用了 vivo BSP 安全套件的命名。
+依据：公开实现（`kpgc10kai/Shark-Moto`）在 `hooks_defend` 的 `.data` 段内读到一处指针，指向字符串 `"insko_dfd_on"`，并以其作为"找对模块"的自校验。属性结构体就在 `hooks_defend` 的 `.data` 里，组名沿用了 vivo BSP 安全套件的命名。
 
 ### 4.2 术语
 
@@ -286,7 +286,7 @@ echo u:r:shell:s0 > /proc/self/attr/current
 | `write_hash` 是发布口，非校验值 | 公开实现的 `write_raw` 直接写 8 字节 |
 | 白名单比对模块内容哈希 | 明确定义 `sha256(image)[0:8]` |
 | 拒绝点是 notifier 而非 kprobe | 社区踩坑记录 |
-| 属性组由 `hooks_defend` 注册 | `.data + 0x538` 指向 `"insko_dfd_on"` |
+| 属性组由 `hooks_defend` 注册 | `.data` 内一处指针指向 `"insko_dfd_on"` 字符串，被公开实现用作自校验 |
 | `u:r:shell:s0` 可访问全部 13 属性 | 本机实测 |
 | 存在三条真机验证过的绕过路径 | A1 / A2 / A3——**三条分别落在 PD2454、X200s 等机型，无一条在 PD2463 上验证过** |
 
@@ -438,7 +438,7 @@ uid=0 + u:r:shell:s0     可读写 bsp_security 属性、可访问 /data/vendor 
 |---|---|
 | 写 `khs_num` / `write_hash` | 语义未知，可能损坏 442 条白名单且不可恢复 |
 | 写 `unlocked` / `*_authed` | 纯 sysfs fail-open 路径未在真机稳定复现；write-once 保护状态未知 |
-| 内核零写门字 | 需内核读原语，且偏移推导依赖不唯一特征值（`perm7` 历史取值 1/2/3/4/5/8/9/10/11） |
+| 内核侧写入 | 需内核读原语；且置位位置依赖置换表内容，而该置换每次开机重新生成、历史观测取值不唯一 |
 | 读取 `hooks_defend` 代码段 | 需内核读原语 |
 | 提取 `hooks_defend.ko` | 位于 `vendor_boot.img`，读该分区需块设备访问 |
 | 恢复出厂 / 线刷 | 未确认状态持久化位置，可能无效且代价高 |
