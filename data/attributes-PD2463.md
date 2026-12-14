@@ -80,11 +80,12 @@ kptr_dfd_on    2026-12-13 19:52
 
 Cross-check against boot time:
 
-```
-/proc/uptime  = 61487 s
-now (UTC)     = 2026-12-14 04:57
-derived boot  = 2026-12-13 19:52  (CST)
-```
+| 项 | 值 |
+|---|---|
+| `/proc/uptime` 采样时刻 | 2026-12-14 04:57:09 UTC（CST 12:57） |
+| `/proc/uptime` 读数 | 61487.22 s |
+| 反推开机时刻 | 2026-12-13 19:52:21 CST |
+| 属性 mtime | 2026-12-13 19:52 CST |
 
 **The three mtimes equal the boot time to within seconds.** They are written during `hooks_defend` init, not by any later event.
 
@@ -93,7 +94,7 @@ This does *not* establish where the values come from. Two possibilities remain:
 1. the init code computes the value from some condition
 2. the init code writes back a value read from storage
 
-The observation that `insko_dfd_on` read `0` on four separate occasions on 2026-12-13 means the init does not unconditionally write `1`. **How it decides is not known.**
+The init **does** write (the mtime is proof). What is unknown is the *value's origin*: the init reads `0` on some boots and `1` on others, so the value is either computed from some condition or read back from storage before being written. **Which of the two is not known.**
 
 An earlier draft of this document interpreted the identical mtimes as "a batch rewrite after a fault event". That interpretation was wrong — the timestamps track boot, not events.
 
