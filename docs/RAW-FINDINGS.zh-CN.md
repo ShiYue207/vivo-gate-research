@@ -47,7 +47,9 @@
 | `write_hash` | 1 | |
 | `vusb_msg` | `vrt flag: 0` | 字符串 |
 
-三者的文件修改时间**完全相同**（2026-12-13 19:52），`insko_dfd_on` / `khs_num` / `kptr_dfd_on` 为同一次批量写入。
+三者的文件修改时间**完全相同**（2026-12-13 19:52）。
+
+~~当时的推断是「同一次批量写入」。~~ **该推断已作废**：`/proc/uptime` 反推的开机时刻为 2026-12-13 19:52:21（CST），与 mtime 秒级吻合。这三个属性是 `hooks_defend` **init 阶段**写入的，不是任何事后事件。其余 10 个属性停留在模块 init 时间戳（1970 纪元值），从未被写过。
 
 ---
 
@@ -83,12 +85,16 @@
 ## 四、创建这组属性的模块
 
 ```
-/proc/modules:
-vivo_bsp_security   20480  0  [permanent], Live 0x0000000000000000
-vivo_bsp_engine   1298432 33  qca_cld3_kiwi_v2,cs_press,vivo_ts,camera,msm_drm,... Live
-bsplog              20480  0  -  Live
-vr                 36864  0  [permanent], Live
+/proc/modules (2026-12-14 复核后)：
+bsplog              20480  0  -              Live
+vr                 40960  0  [permanent]    Live      ← 初记 36864，已更正
+vivo_bsp_engine   1298432 33  deps…         Live
+vklp               45056  1  vr,[permanent] Live      ← 初版遗漏
+hooks_defend       40960  0  [permanent]    Live
+vivo_bsp_security  20480  0  [permanent]    Live
 ```
+
+> `vr` 在同一 `uname -r` 下尺寸由 36864 变为 40960，且新增 `vklp`。可能是 A/B slot 切换、静默模块更新或崩溃后回滚所致。本报告未记录当时的 `ro.boot.slot_suffix`，因此无法确认两次观测是否来自同一份 vendor 镜像——这一项会影响「数据来自同一 build」的可复现性声明。
 
 `vivo_bsp_security` 元信息：
 
@@ -148,7 +154,7 @@ hks-dfd: rhlm rm=1047
 
 **15:51 ~ 18:27 期间发生过：一次内核态崩溃 + 一次设备重启 + 一次 KernelSU 管理器重装。**
 
-### 6.2 内核写入后门禁未变，且属性被批量恢复
+### 6.2 内核写入后门禁未变
 
 同一轮操作中：
 
@@ -160,9 +166,13 @@ hks-dfd: rhlm rm=1047
               BLOCKED
 ```
 
-此后（约 3 分钟后），`insko_dfd_on`、`khs_num`、`kptr_dfd_on` 三个属性的 mtime 同时更新，`khs_num` 从被改成的 `1` 恢复为 `442`。
+~~此后三个属性 mtime 同时更新，`khs_num` 从 1 恢复为 442，推测存在实时回写机制。~~
 
-**推测：存在实时回写机制，写入被立刻覆盖。**
+**该推断已作废**（mtime 实为开机时刻，见 §一）。
+
+收窄后的结论：**写入调用返回成功，但随后读回值未变。** 是被立刻覆盖、写入未落到该字段、还是该值不控制此处，**三者均未确定**。
+
+`khs_num` 当前读数为 `442`，而加载器日志显示它曾把该值写成 `1`——若写入确实生效过，则说明存在恢复；若从未生效，则 `442` 一直未变。**现有数据无法区分。**
 
 ### 6.3 历史对照：曾成功加载过模块
 
