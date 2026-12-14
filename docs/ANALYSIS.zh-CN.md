@@ -96,7 +96,7 @@
 |---|---|---|---|
 | `insko_dfd_on` | **1** | `-rw-------` root:root | 2026-12-13 19:52 |
 | `kptr_dfd_on` | **1** | `-rw-------` root:root | 2026-12-13 19:52 |
-| `dbgfs_dfd_on` | **1** | `-rw-------` root:root | 2026-12-13 19:52 |
+| `dbgfs_dfd_on` | **1** | `-rw-------` root:root | 1970-01-01（从未写） |
 | `khs_num` | **442** | `-rw-------` root:root | 2026-12-13 19:52 |
 | `def_on` | **0** | `-rw-------` root:root | 1970-01-01（从未写） |
 | `compile_mode` | 0 | `-rw-------` root:root | 1970-01-01 |
@@ -105,14 +105,15 @@
 | `vroot_authed` | 0 | `-rw-------` root:root | 1970-01-01 |
 | `unlocked` | 0 | `-rw-------` root:root | 1970-01-01 |
 | `token_hwid` | `01ce003900340039003800310061003600350031006400340031` | `-rw-------` root:root | 1970-01-01 |
-| `write_hash` | 1 | `-rw-------` root:root | 1970-01-01 |
+| `write_hash` | 1（语义未定） |（语义未定，见 §4.5）| `-rw-------` root:root | 1970-01-01 |
 | `vusb_msg` | `vrt flag: 0` | **`-rw-rw-rw-`** | 1970-01-01 |
 
 **关键观察：**
 
-1. 只有 4 个属性带运行时 mtime（`insko_dfd_on` / `khs_num` / `kptr_dfd_on` / `dbgfs_dfd_on` 中的前三个为 19:52，`dbgfs_dfd_on` 同批），其余 9 个自模块 init 后从未被写过。
-2. `token_hwid` 为 UTF-16LE，解码后是 `94981a651d41`（12 位 hex），推测为硬件标识。
-3. `vusb_msg` 是唯一 `0666` 可读写的属性。
+1. **只有 3 个属性带运行时 mtime**：`insko_dfd_on` / `khs_num` / `kptr_dfd_on`，三者时间戳相同。其余 10 个自模块 init 后从未被写过。
+2. **这三个 mtime 等于本次开机时刻**（`/proc/uptime` 反推与实际值秒级吻合），说明它们在 `hooks_defend` init 阶段被写入，**不是事后事件回写**。
+3. `token_hwid` 为 UTF-16LE，解码后是 `94981a651d41`（12 位 hex），推测为硬件标识。
+4. `vusb_msg` 是唯一 `0666` 可读写的属性。
 
 ---
 
@@ -125,7 +126,8 @@
 hooks_defend       40960  0  [permanent], Live 0x0     ← 加载门（40 KiB）
 vivo_bsp_security  20480  0  [permanent], Live 0x0     ← dm-verity/FEC 失配记录器（20 KiB）
 vivo_bsp_engine  1298432 33  ...                        ← BSP 引擎（被 33 个模块引用）
-vr                 36864  0  [permanent], Live 0x0      ← 反 root
+vr                 40960  0  [permanent], Live 0x0      ← 反 root
+vklp               45056  1  vr,[permanent], Live 0x0
 bsplog             20480  0  -  Live 0x0
 ```
 
@@ -137,10 +139,11 @@ bsplog             20480  0  -  Live 0x0
 
 | 缩写 | 展开 |
 |---|---|
-| `dfd` | **defend**（`hooks_defend` ↔ 日志 tag `hks-dfd`） |
+| `dfd` | **defend**（`hooks_defend` 模块名 ↔ 日志 tag `hks-dfd`） |
+| `hks-dfd` | **hooks_defend** 的日志缩写，与 `khs` 不同源，勿混 |
 | `insko` | **install ko** |
 | `insko_dfd_on` | install-ko defend 总闸 |
-| `khs` | kernel hash set（白名单） |
+| `khs` | kernel hash set（白名单条目数，属性名 `khs_num`） |
 | `kptr` | kernel pointer |
 | `dbgfs` | debugfs |
 | `vroot` | vivo root |
@@ -174,6 +177,7 @@ allow = binary_search(sorted_u64_table, sha256(module_image)[0:8])
 ```
 
 - 条目数 = `khs_num` = **442**
+  - 该数字有**两个独立来源**：`kailashrs/pd2454-kernelsu-runner` 从镜像反编译出的表长 = 442；本机运行时属性值 `khs_num` = 442。两条路径互不依赖，同值
 - 表位于 `.data._ka`，两端标记 `0xCAFEBABE`
 - **改名、换包名、改 vermagic 均无效**——比的是模块字节
 
@@ -191,6 +195,8 @@ load(module_image)                        /* 对应模块加载接口 */
 ```
 
 `write_hash` **不是校验值，是发布口**——接收 8 字节裸哈希前缀。
+
+本机读回值为 `1`。按公开实现它接收的是 8 字节原始摘要，因此 `1` 更像"已接收条数/索引"之类的状态量，而非布尔真。**该字段的读回语义未确定。**
 
 ### 4.6 `g[14]` + `perm[14]` 混淆表
 
@@ -255,6 +261,8 @@ if (saved > *kptr_restrict) *kptr_restrict = saved;
 切换方式：
 
 ```sh
+# 前提：当前进程已处于可 setcon 的域（通常是 su 上下文）
+# 普通 app 域写不进 /proc/self/attr/current
 echo u:r:shell:s0 > /proc/self/attr/current
 ```
 
@@ -276,7 +284,7 @@ echo u:r:shell:s0 > /proc/self/attr/current
 | 拒绝点是 notifier 而非 kprobe | 社区踩坑记录 |
 | 属性组由 `hooks_defend` 注册 | `.data + 0x538` 指向 `"insko_dfd_on"` |
 | `u:r:shell:s0` 可访问全部 13 属性 | 本机实测 |
-| 存在三条真机验证过的绕过路径 | A1 / A2 / A3 |
+| 存在三条真机验证过的绕过路径 | A1 / A2 / A3——**三条分别落在 PD2454、X200s 等机型，无一条在 PD2463 上验证过** |
 
 ### 6.2 未确认（无公开证据）
 
@@ -323,16 +331,13 @@ echo u:r:shell:s0 > /proc/self/attr/current
 
 **前置**：需在可弃设备上先确认该语义。
 
-### 路径 B：内核零写门字
+### 路径 B：内核侧写入
 
-```
-addr = (hooks_defend.data + 0x140 + perm[7]) & ~7
-零写 addr 处 8 字节
-```
+公开实现采用的方式是在模块 `.data` 段内定位一个「门」字段并写入。定位依赖两张并行数组：一张存放 13 个开关与认证位，另一张是启动时生成的随机置换，属性名通过置换间接映射到前者。
 
-**优点**：绕开 sysfs，不依赖属性语义
-**风险**：需先读内核内存拿到 `hooks_defend.data`，且需扫描 `perm[]` 置换表；地址算错会破坏相邻结构
-**副作用**：`rb_erase` 类原语会连带写 `target+8`
+**本报告不复述具体地址公式**——它依赖 `hooks_defend.data` 的运行时地址与置换表内容，两者都需要内核读能力才能取得，而取得过程本身就是上一次触发异常的那类操作。
+
+**风险**：读内核内存会触发异常；地址算错会破坏相邻结构；所用的写原语一般会连带写 `target+8`
 
 ### 路径 C：fail-open 触发
 
@@ -372,7 +377,9 @@ uid=0 + u:r:shell:s0     可读写 bsp_security 属性、可访问 /data/vendor 
 
 检索结果：整串 `insko_dfd_on` 在 GitHub issue 空间全球仅 2 条（同一作者同步发两个仓库）；`/sys/kernel/bsp_security` 路径在公开代码中只出现在 `Shark-Moto` 一个仓库的 3 个文件里。
 
-**横向覆盖**：OOS7（Android 17）起的 vivo/iQOO 6.6.127 与 6.12.58 机型普遍存在此机制——X200 Pro（PD2405M）、X200s、X200 Ultra（PD2454）、Pad5 Pro（PA2573）、X300 系列、iQOO 13、Neo10 Pro+（PD2463）。OOS6 世代（如 `g468e81627094`）**没有** `hooks_defend`。
+**横向覆盖**：OOS7（Android 17）起的 vivo/iQOO 6.6.127 与 6.12.58 机型普遍存在此机制——X200 Pro（PD2405M）、X200s、X200 Ultra（PD2454）、Pad5 Pro（PA2573）、X300 系列、iQOO 13、Neo10 Pro+（PD2463）。OOS6 世代（如 `g468e81627094`）**没有** `hooks_defend`[^oos6]。
+
+[^oos6]: 两条独立记录：`janewas/cve-2026-98260-vivo-gki-research` 的 `docs/20`，以及 `LSPosed/LSPrivilege#936` 的讨论串。
 
 ### 本报告的增量
 
