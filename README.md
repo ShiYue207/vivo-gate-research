@@ -17,7 +17,7 @@ The purpose of writing this down is to consolidate scattered public information 
 ## What this is not
 
 - Not a root tool
-- Not a ready-to-run bypass — no addresses are computed, no call sequences are given as steps
+- Not a ready-to-run bypass — no working kernel addresses are given, no call sequences are given as steps
 - Not a vulnerability disclosure — the CVEs referenced here are public and independently documented; nothing here is a new vulnerability
 - Not affiliated with vivo or iQOO
 
