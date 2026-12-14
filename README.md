@@ -2,7 +2,9 @@
 
 Technical analysis of the kernel-side module loading gate found on several vivo / iQOO devices shipping Android 17 (OriginOS 7).
 
-**This repository contains analysis only. No exploit code, no bypass tooling, no binaries.**
+**This repository contains analysis only. No exploit code, no tooling, no binaries.**
+
+It documents the existence and behaviour of a bypass-relevant mechanism. It does not provide a means to bypass it — but it does describe where the mechanism's own design leaves room, because that is what the mechanism is interesting for.
 
 ---
 
@@ -15,8 +17,8 @@ The purpose of writing this down is to consolidate scattered public information 
 ## What this is not
 
 - Not a root tool
-- Not a bypass
-- Not a vulnerability disclosure — the underlying CVEs referenced here are public and independently documented
+- Not a ready-to-run bypass — no addresses are computed, no call sequences are given as steps
+- Not a vulnerability disclosure — the CVEs referenced here are public and independently documented; nothing here is a new vulnerability
 - Not affiliated with vivo or iQOO
 
 ## Scope
@@ -65,18 +67,22 @@ allow = binary_search(sorted_u64_table, sha256(module_image)[0:8])
 | Question | Status |
 |---|---|
 | What sets the three `*_dfd_on` flags | Two competing hypotheses, no public record |
-| Whether `khs_num` is memory-only or persisted | **Unknown — this is the blocking question** |
+| Where the three flag values come from at boot | **Unknown.** Their mtime equals boot time exactly, so they are written during module init. Whether the value is computed, hardcoded, or read from storage is undetermined |
 | Whether writing `khs_num` resets the table | **Unknown** |
 | Official reset path | Only "reboot" and "kernel write" documented |
 | Whether factory reset / full flash resets it | Unverified |
 
 **The risk of writing `khs_num` cannot be assessed without doing it, and doing it may corrupt the 442-entry table irreversibly. That is why this repository stops at read-only analysis.**
 
+The natural next experiment requires no writes at all: cold-boot twice and record `insko_dfd_on` together with its mtime. If the value and the boot-aligned mtime reproduce, the flag is set at init; if the value varies across boots with identical firmware, it is read from somewhere. That distinction is currently missing and is what blocks any risk assessment.
+
 ## Reproducing the read-only observations
 
 Requires any means of obtaining `uid=0` on the target device, then:
 
 ```sh
+# requires an existing ability to setcon (typically a su context);
+# a normal app domain cannot write /proc/self/attr/current
 echo u:r:shell:s0 > /proc/self/attr/current
 ls  /sys/kernel/bsp_security/
 cat /sys/kernel/bsp_security/def_on
