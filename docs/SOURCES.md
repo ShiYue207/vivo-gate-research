@@ -15,14 +15,14 @@ Ordered by how directly each one addresses the `bsp_security` mechanism.
 The only public implementation that reads and writes `/sys/kernel/bsp_security/`. Relevant files:
 
 - `exploit/src/t66127_binder.inc` — `write_raw()` against `khs_num` / `write_hash`, the allowlist publish sequence, `add_kh_entry()`
-- `exploit/src/plant_core.inc` — the `g[14]` / `perm[14]` scanner, gate-word zero-write
+- `exploit/src/plant_core.inc` — scanner for the parallel switch / permutation arrays; writes the gate field in kernel memory
 - `ports/pd2454-66127/` — same-silicon-family port notes
 
 What it establishes:
 
 - `write_raw()` is a plain `open(O_WRONLY)` + `write()` — no special mechanism
-- The publish sequence is `khs_num` then `write_hash` then `init_module`
-- The gate word lives at `hooks_defend.data + 0x140 + perm[7]`, aligned down to 8
+- The publish channel is used in the order "declare entry count → submit digest → load" (as recorded by that implementation)
+- The gate field sits inside the module's `.data`; locating it requires both the runtime module base and the boot-time permutation, i.e. kernel read access
 - `def_on == 0` means fail-open on the auth-bit checksum
 
 ### 2. `tiamo1990/CVE-2026-98260` (deleted; snapshot below)
